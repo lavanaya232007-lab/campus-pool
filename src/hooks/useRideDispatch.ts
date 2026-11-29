@@ -11,6 +11,7 @@ import {
   deleteField,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   increment,
   limit,
@@ -213,6 +214,15 @@ function toMillis(ts: Timestamp | number | undefined, fallback = Date.now()): nu
   return fallback;
 }
 
+function isPermissionDeniedError(err: unknown): boolean {
+  if (typeof err === 'object' && err !== null && 'code' in err) {
+    const code = String((err as { code?: unknown }).code);
+    if (code === 'permission-denied' || code === 'PERMISSION_DENIED') return true;
+  }
+  const msg = err instanceof Error ? err.message : String(err);
+  return msg.includes('Missing or insufficient permissions') || msg.includes('permission-denied');
+}
+
 function docToRidePod(
   p: FirestorePodDoc,
   secrets: FirestoreDispatchSecretsDoc | null,
@@ -292,6 +302,9 @@ export function useRideDispatch() {
   const [openPodsMap, setOpenPodsMap] = useState<Record<string, FirestorePodDoc>>({});
   const [busyPodsMap, setBusyPodsMap] = useState<Record<string, FirestorePodDoc>>({});
   const [myPodsMap, setMyPodsMap] = useState<Record<string, FirestorePodDoc>>({});
+  const [confirmedSecretPodIds, setConfirmedSecretPodIds] = useState<Record<string, true>>({});
+  const [suppressedSecretPodIds, setSuppressedSecretPodIds] = useState<Record<string, true>>({});
+  const [secretsRetryAttempt, setSecretsRetryAttempt] = useState(0);
   const [activeSecrets, setActiveSecrets] = useState<FirestoreDispatchSecretsDoc | null>(null);
   const [givenRatingsMap, setGivenRatingsMap] = useState<Record<string, PodRating>>({});
   const [receivedRatingsMap, setReceivedRatingsMap] = useState<Record<string, PodRating>>({});
@@ -300,6 +313,7 @@ export function useRideDispatch() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [fatalError, setFatalError] = useState<Error | null>(null);
+  const leavingPodIdsRef = useRef<Set<string>>(new Set());
 
   const captureSnapshotError = useCallback((err: unknown, op: OperationType, path: string) => {
     try {
@@ -322,6 +336,9 @@ export function useRideDispatch() {
         setOpenPodsMap({});
         setBusyPodsMap({});
         setMyPodsMap({});
+        setConfirmedSecretPodIds({});
+        setSuppressedSecretPodIds({});
+        leavingPodIdsRef.current.clear();
         setActiveSecrets(null);
         setGivenRatingsMap({});
         setReceivedRatingsMap({});
@@ -489,11 +506,22 @@ export function useRideDispatch() {
       qMyPods,
       (snap) => {
         const next: Record<string, FirestorePodDoc> = {};
+        const nextConfirmed: Record<string, true> = {};
         snap.forEach((docSnap) => {
           const d = docSnap.data() as FirestorePodDoc;
           next[d.id] = d;
+          if (
+            !docSnap.metadata.hasPendingWrites &&
+            Array.isArray(d.memberUids) &&
+            d.memberUids.includes(uid) &&
+            d.status !== 'CANCELLED' &&
+            d.status !== 'COMPLETED'
+          ) {
+            nextConfirmed[d.id] = true;
+          }
         });
         setMyPodsMap(next);
+        setConfirmedSecretPodIds(nextConfirmed);
       },
       (err) => captureSnapshotError(err, OperationType.LIST, 'pods')
     );
@@ -609,33 +637,125 @@ export function useRideDispatch() {
   const myActivePod = useMemo(() => {
     if (!firebaseUser) return null;
     const myPods = Object.values(myPodsMap);
-    return myPods.find((p) => p.status !== 'CANCELLED' && p.status !== 'COMPLETED') ?? null;
+    return (
+      myPods.find(
+        (p) =>
+          p.status !== 'CANCELLED' &&
+          p.status !== 'COMPLETED' &&
+          Array.isArray(p.memberUids) &&
+          p.memberUids.includes(firebaseUser.uid)
+      ) ?? null
+    );
   }, [firebaseUser, myPodsMap]);
 
   const myActivePodId = myActivePod?.id ?? null;
+  const secretListenPodId =
+    myActivePodId &&
+    confirmedSecretPodIds[myActivePodId] &&
+    !suppressedSecretPodIds[myActivePodId]
+      ? myActivePodId
+      : null;
 
-  // 4. Member-only dispatch secrets listener
+  // Reset retry state when active pod changes
   useEffect(() => {
-    if (!authReady || !firebaseUser || !myActivePodId) {
+    setSecretsRetryAttempt(0);
+    if (!myActivePodId) {
       setActiveSecrets(null);
+    }
+  }, [myActivePodId, secretListenPodId]);
+
+  // 4. Member-only dispatch secrets listener (server-confirmed membership only + race-safe recovery)
+  useEffect(() => {
+    if (!authReady || !firebaseUser || !firebaseUser.emailVerified || !secretListenPodId) {
       return;
     }
 
-    const secretsPath = `pods/${myActivePodId}/secrets/dispatch`;
+    let cancelled = false;
+    let retryTimer: number | null = null;
+    const uid = firebaseUser.uid;
+    const podId = secretListenPodId;
+    const secretsPath = `pods/${podId}/secrets/dispatch`;
+    const attempt = secretsRetryAttempt;
+
     const unsub = onSnapshot(
-      doc(db, 'pods', myActivePodId, 'secrets', 'dispatch'),
+      doc(db, 'pods', podId, 'secrets', 'dispatch'),
       (snap) => {
+        if (cancelled) return;
         if (snap.exists()) {
           setActiveSecrets(snap.data() as FirestoreDispatchSecretsDoc);
         } else {
           setActiveSecrets(null);
         }
       },
-      (err) => captureSnapshotError(err, OperationType.GET, secretsPath)
+      (err) => {
+        if (cancelled) return;
+        if (leavingPodIdsRef.current.has(podId)) {
+          setActiveSecrets(null);
+          return;
+        }
+        if (isPermissionDeniedError(err)) {
+          setActiveSecrets(null);
+          void (async () => {
+            try {
+              const podSnap = await getDocFromServer(doc(db, 'pods', podId)).catch(() =>
+                getDoc(doc(db, 'pods', podId))
+              );
+              if (cancelled || leavingPodIdsRef.current.has(podId)) return;
+
+              const podData = podSnap.exists() ? (podSnap.data() as FirestorePodDoc) : null;
+              const isConfirmedActiveMember =
+                Boolean(podData) &&
+                podData!.status !== 'CANCELLED' &&
+                podData!.status !== 'COMPLETED' &&
+                Array.isArray(podData!.memberUids) &&
+                podData!.memberUids.includes(uid);
+
+              if (!isConfirmedActiveMember) {
+                // Membership ended on server (e.g. leavePod / completed / cancelled race); detach cleanly
+                setConfirmedSecretPodIds((prev) => {
+                  if (!prev[podId]) return prev;
+                  const next = { ...prev };
+                  delete next[podId];
+                  return next;
+                });
+                setMyPodsMap((prev) => {
+                  if (!prev[podId]) return prev;
+                  const next = { ...prev };
+                  delete next[podId];
+                  return next;
+                });
+                return;
+              }
+
+              if (attempt < 3) {
+                retryTimer = window.setTimeout(() => {
+                  if (!cancelled) {
+                    setSecretsRetryAttempt((prev) => prev + 1);
+                  }
+                }, 350 * (attempt + 1));
+                return;
+              }
+            } catch {
+              // Fall through to structured error reporting if server check itself fails
+            }
+            if (!cancelled) {
+              captureSnapshotError(err, OperationType.GET, secretsPath);
+            }
+          })();
+          return;
+        }
+        captureSnapshotError(err, OperationType.GET, secretsPath);
+      }
     );
 
-    return () => unsub();
-  }, [authReady, firebaseUser, myActivePodId, captureSnapshotError]);
+    return () => {
+      cancelled = true;
+      if (retryTimer !== null) {
+        window.clearTimeout(retryTimer);
+      }
+      unsub();
+    };
+  }, [authReady, firebaseUser, secretListenPodId, secretsRetryAttempt, captureSnapshotError]);
 
   const secretsRef = useRef<FirestoreDispatchSecretsDoc | null>(null);
   secretsRef.current = activeSecrets;
@@ -945,6 +1065,14 @@ export function useRideDispatch() {
       } catch (err) {
         handleFirestoreError(err, OperationType.WRITE, `pods/${podId}`);
       }
+
+      setActiveSecrets({
+        podId,
+        meetupPin,
+        booking: null,
+        memberContacts: current.contact ? { [current.studentId]: current.contact } : {},
+        messages: [],
+      });
 
       const createdPod: RidePod = {
         id: podId,
@@ -1319,6 +1447,14 @@ export function useRideDispatch() {
           } satisfies RidePod;
         });
 
+        setActiveSecrets({
+          podId,
+          meetupPin,
+          booking: null,
+          memberContacts: current.contact ? { [current.studentId]: current.contact } : {},
+          messages: [],
+        });
+
         return { pod: createdPod };
       } catch (err) {
         if (err instanceof DispatchError) {
@@ -1337,6 +1473,11 @@ export function useRideDispatch() {
       const current = requireVerifiedStudent();
       const podRef = doc(db, 'pods', podId);
       const secretsDocRef = doc(db, 'pods', podId, 'secrets', 'dispatch');
+
+      // Tear down the secrets listener BEFORE removing uid from memberUids so Firestore never emits permission-denied on the active watch stream
+      leavingPodIdsRef.current.add(podId);
+      setSuppressedSecretPodIds((prev) => ({ ...prev, [podId]: true }));
+      setActiveSecrets((prev) => (prev?.podId === podId ? null : prev));
 
       try {
         await runTransaction(db, async (tx) => {
@@ -1395,6 +1536,13 @@ export function useRideDispatch() {
           });
         });
       } catch (err) {
+        leavingPodIdsRef.current.delete(podId);
+        setSuppressedSecretPodIds((prev) => {
+          if (!prev[podId]) return prev;
+          const next = { ...prev };
+          delete next[podId];
+          return next;
+        });
         if (err instanceof DispatchError) {
           setError(err.message);
           throw err;

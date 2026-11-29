@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { User } from 'firebase/auth';
 import { X } from 'lucide-react';
+import firebaseConfig from '../../firebase-applet-config.json';
 import type { StudentSession } from '../types.ts';
 
 interface AuthModalProps {
@@ -20,6 +21,26 @@ interface AuthModalProps {
 }
 
 const EASE_OUT_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
+
+function formatGoogleAuthError(err: unknown): string {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code)
+      : '';
+  const message = err instanceof Error ? err.message : 'Google sign-in failed.';
+
+  if (code === 'auth/unauthorized-domain' || message.includes('auth/unauthorized-domain')) {
+    const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+    return `Domain "${host}" is not authorized for Firebase Google Sign-In. Add "${host}" in Firebase Console → Authentication → Settings → Authorized domains (project: ${firebaseConfig.projectId}).`;
+  }
+  if (code === 'auth/popup-blocked' || message.includes('auth/popup-blocked')) {
+    return 'Sign-in popup was blocked by your browser. Allow popups for this site and try again.';
+  }
+  if (code === 'auth/popup-closed-by-user' || message.includes('auth/popup-closed-by-user')) {
+    return 'Google sign-in popup was closed before completing authentication.';
+  }
+  return message;
+}
 
 export function AuthModal({
   open,
@@ -62,7 +83,7 @@ export function AuthModal({
         setDisplayName(res.user.displayName?.slice(0, 40) ?? '');
       }
     } catch (err) {
-      setLocalError(err instanceof Error ? err.message : 'Google sign-in failed.');
+      setLocalError(formatGoogleAuthError(err));
     } finally {
       setSubmitting(false);
     }
