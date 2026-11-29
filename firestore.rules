@@ -1,0 +1,553 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRatingId(id) {
+      return id is string && id.size() >= 5 && id.size() <= 256 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRollNo(rollNo) {
+      return rollNo is string && rollNo.size() >= 3 && rollNo.size() <= 24 && rollNo.matches('^[A-Z0-9\\-_/]{3,24}$');
+    }
+
+    function isValidStudentPublic(data, studentUid) {
+      return data.keys().hasAll([
+          'uid', 'rollNo', 'displayName', 'ratingSum', 'ratingCount', 'lastRatingId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'rollNo', 'displayName', 'ratingSum', 'ratingCount', 'lastRatingId', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == studentUid
+        && data.uid.size() <= 128
+        && isValidRollNo(data.rollNo)
+        && data.displayName is string
+        && data.displayName.size() >= 2
+        && data.displayName.size() <= 40
+        && data.ratingSum is int
+        && data.ratingSum >= 0
+        && data.ratingSum <= 100000
+        && data.ratingCount is int
+        && data.ratingCount >= 0
+        && data.ratingCount <= 20000
+        && data.lastRatingId is string
+        && data.lastRatingId.size() <= 256
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudentPrivate(data, studentUid) {
+      return data.keys().hasAll(['uid', 'email', 'contact', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'contact', 'updatedAt'])
+        && data.uid is string
+        && data.uid == studentUid
+        && data.uid.size() <= 128
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 120
+        && data.contact is string
+        && data.contact.size() <= 20
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidFreeNowEntry(data, entryUid) {
+      return data.keys().hasAll([
+          'uid', 'rollNo', 'displayName', 'direction', 'pickupPoint', 'dropPoint',
+          'vehiclePref', 'note', 'ratingAverage', 'ratingCount', 'active', 'bundledPodId',
+          'createdAt', 'updatedAt', 'expiresAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'rollNo', 'displayName', 'direction', 'pickupPoint', 'dropPoint',
+          'vehiclePref', 'note', 'ratingAverage', 'ratingCount', 'active', 'bundledPodId',
+          'createdAt', 'updatedAt', 'expiresAt'
+        ])
+        && data.uid is string
+        && data.uid == entryUid
+        && data.uid.size() <= 128
+        && isValidRollNo(data.rollNo)
+        && data.displayName is string
+        && data.displayName.size() >= 2
+        && data.displayName.size() <= 40
+        && data.direction in ['CAMPUS_TO_HOSTEL', 'HOSTEL_TO_CAMPUS']
+        && data.pickupPoint is string
+        && data.pickupPoint.size() >= 2
+        && data.pickupPoint.size() <= 32
+        && data.dropPoint is string
+        && data.dropPoint.size() >= 2
+        && data.dropPoint.size() <= 32
+        && data.vehiclePref in ['RAPIDO_AUTO', 'MINI_CAB', 'ANY']
+        && data.note is string
+        && data.note.size() <= 60
+        && data.ratingAverage is number
+        && data.ratingAverage >= 0
+        && data.ratingAverage <= 5
+        && data.ratingCount is int
+        && data.ratingCount >= 0
+        && data.active is bool
+        && data.bundledPodId is string
+        && data.bundledPodId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.expiresAt is int
+        && (
+          data.active == false
+          || (data.expiresAt > request.time.toMillis() - 60000 && data.expiresAt <= request.time.toMillis() + 3600000)
+        );
+    }
+
+    function isValidPod(data, podId) {
+      return data.keys().hasAll([
+          'id', 'code', 'mode', 'direction', 'pickupPoint', 'dropPoint',
+          'vehicleType', 'capacity', 'slotDate', 'slotTime', 'slotTimestamp',
+          'estimatedFare', 'status', 'hostUid', 'memberUids', 'members',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'code', 'mode', 'direction', 'pickupPoint', 'dropPoint',
+          'vehicleType', 'capacity', 'slotDate', 'slotTime', 'slotTimestamp',
+          'estimatedFare', 'status', 'hostUid', 'memberUids', 'members',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id is string
+        && data.id == podId
+        && data.id.size() <= 128
+        && data.code is string
+        && data.code.size() <= 16
+        && data.code.matches('^POD-[A-Z0-9]{4}$')
+        && data.mode in ['NOW', 'SLOT']
+        && data.direction in ['CAMPUS_TO_HOSTEL', 'HOSTEL_TO_CAMPUS']
+        && data.pickupPoint is string
+        && data.pickupPoint.size() >= 2
+        && data.pickupPoint.size() <= 32
+        && data.dropPoint is string
+        && data.dropPoint.size() >= 2
+        && data.dropPoint.size() <= 32
+        && data.vehicleType in ['RAPIDO_AUTO', 'MINI_CAB']
+        && ((data.vehicleType == 'RAPIDO_AUTO' && data.capacity == 3) || (data.vehicleType == 'MINI_CAB' && data.capacity == 4))
+        && data.slotDate is string
+        && data.slotDate.size() == 10
+        && data.slotDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.slotTime is string
+        && data.slotTime.size() == 5
+        && data.slotTime.matches('^\\d{2}:\\d{2}$')
+        && data.slotTimestamp is int
+        && data.slotTimestamp > 0
+        && data.estimatedFare is int
+        && data.estimatedFare >= 20
+        && data.estimatedFare <= 2000
+        && data.status in ['OPEN', 'READY_TO_BOOK', 'BOOKED', 'COMPLETED', 'CANCELLED']
+        && data.hostUid is string
+        && data.hostUid.size() <= 128
+        && data.memberUids is list
+        && data.memberUids.size() <= data.capacity
+        && data.members is list
+        && data.members.size() == data.memberUids.size()
+        && data.members.size() <= 4
+        && (
+          (data.memberUids.size() == 0 && data.status == 'CANCELLED')
+          || (data.memberUids.size() >= 1 && data.memberUids[0] is string && data.hostUid in data.memberUids && data.members[0] is map && data.members[0].uid is string)
+        )
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBooking(booking) {
+      return booking == null || (
+        booking is map
+        && booking.keys().hasAll([
+          'provider', 'vehicleNumber', 'bookingOtp', 'actualFare', 'bookedByUid', 'bookedByRollNo', 'bookedAt'
+        ])
+        && booking.keys().hasOnly([
+          'provider', 'vehicleNumber', 'bookingOtp', 'actualFare', 'bookedByUid', 'bookedByRollNo', 'bookedAt'
+        ])
+        && booking.provider in ['Rapido Auto', 'Rapido Cab', 'Uber / Ola Cab']
+        && booking.vehicleNumber is string
+        && booking.vehicleNumber.size() >= 4
+        && booking.vehicleNumber.size() <= 24
+        && booking.bookingOtp is string
+        && booking.bookingOtp.size() <= 12
+        && booking.actualFare is int
+        && booking.actualFare >= 20
+        && booking.actualFare <= 2000
+        && booking.bookedByUid is string
+        && booking.bookedByUid.size() <= 128
+        && isValidRollNo(booking.bookedByRollNo)
+        && booking.bookedAt is int
+      );
+    }
+
+    function isValidDispatchSecrets(data, podId) {
+      return data.keys().hasAll(['podId', 'meetupPin', 'booking', 'memberContacts', 'messages', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['podId', 'meetupPin', 'booking', 'memberContacts', 'messages', 'createdAt', 'updatedAt'])
+        && data.podId is string
+        && data.podId == podId
+        && data.podId.size() <= 128
+        && data.meetupPin is string
+        && data.meetupPin.size() == 4
+        && data.meetupPin.matches('^\\d{4}$')
+        && isValidBooking(data.booking)
+        && data.memberContacts is map
+        && data.memberContacts.size() <= 4
+        && data.messages is list
+        && data.messages.size() <= 40
+        && (
+          data.messages.size() == 0
+          || (
+            data.messages[0] is map
+            && data.messages[0].text is string
+            && data.messages[0].text.size() >= 1
+            && data.messages[0].text.size() <= 140
+          )
+        )
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPodRating(data, ratingId) {
+      return data.keys().hasAll([
+          'id', 'podId', 'fromUid', 'fromRollNo', 'toUid', 'toRollNo', 'score', 'comment', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'podId', 'fromUid', 'fromRollNo', 'toUid', 'toRollNo', 'score', 'comment', 'createdAt'
+        ])
+        && data.id is string
+        && data.id == ratingId
+        && data.id.size() <= 256
+        && isValidId(data.podId)
+        && data.fromUid is string
+        && data.fromUid == request.auth.uid
+        && data.fromUid.size() <= 128
+        && isValidRollNo(data.fromRollNo)
+        && data.toUid is string
+        && data.toUid != request.auth.uid
+        && data.toUid.size() <= 128
+        && isValidRollNo(data.toRollNo)
+        && data.score is int
+        && data.score >= 1
+        && data.score <= 5
+        && data.comment is string
+        && data.comment.size() <= 120
+        && data.createdAt is timestamp
+        && data.createdAt == request.time;
+    }
+
+    function isValidRouteFare(data, routeId) {
+      return data.keys().hasAll([
+          'id', 'pickupPoint', 'dropPoint', 'vehicleType',
+          'lastFare', 'fareSum', 'sampleCount', 'lastPodId', 'lastProvider', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'pickupPoint', 'dropPoint', 'vehicleType',
+          'lastFare', 'fareSum', 'sampleCount', 'lastPodId', 'lastProvider', 'updatedAt'
+        ])
+        && data.id is string
+        && data.id == routeId
+        && data.id.size() <= 128
+        && data.pickupPoint is string
+        && data.pickupPoint.size() >= 2
+        && data.pickupPoint.size() <= 32
+        && data.dropPoint is string
+        && data.dropPoint.size() >= 2
+        && data.dropPoint.size() <= 32
+        && data.pickupPoint != data.dropPoint
+        && data.vehicleType in ['RAPIDO_AUTO', 'MINI_CAB']
+        && routeId == (data.pickupPoint + '__' + data.dropPoint + '__' + data.vehicleType)
+        && data.lastFare is int
+        && data.lastFare >= 20
+        && data.lastFare <= 2000
+        && data.fareSum is int
+        && data.fareSum >= 20
+        && data.fareSum <= 20000000
+        && data.sampleCount is int
+        && data.sampleCount >= 1
+        && data.sampleCount <= 100000
+        && isValidId(data.lastPodId)
+        && data.lastProvider in ['Rapido Auto', 'Rapido Cab', 'Uber / Ola Cab']
+        && data.updatedAt is timestamp;
+    }
+
+    // Connection check doc
+    match /test/connection {
+      allow get: if isSignedIn();
+      allow list, write: if false;
+    }
+
+    // Student public summary + isolated private PII subcollection
+    match /students/{studentUid} {
+      allow get: if isVerifiedUser() && isValidId(studentUid);
+      allow list: if false;
+      allow create: if isOwner(studentUid)
+        && isValidId(studentUid)
+        && isValidStudentPublic(incoming(), studentUid)
+        && incoming().ratingSum == 0
+        && incoming().ratingCount == 0
+        && incoming().lastRatingId == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(studentUid)
+        && isValidStudentPublic(incoming(), studentUid)
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Tier 1: Owner updates rollNo or displayName
+          (
+            isOwner(studentUid)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['rollNo', 'displayName', 'updatedAt'])
+          )
+          // Tier 2: Co-rider submits an atomic rating in the same batch
+          || (
+            studentUid != request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['ratingSum', 'ratingCount', 'lastRatingId', 'updatedAt'])
+            && incoming().lastRatingId.size() > 0
+            && !exists(/databases/$(database)/documents/ratings/$(incoming().lastRatingId))
+            && existsAfter(/databases/$(database)/documents/ratings/$(incoming().lastRatingId))
+            && getAfter(/databases/$(database)/documents/ratings/$(incoming().lastRatingId)).data.fromUid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/ratings/$(incoming().lastRatingId)).data.toUid == studentUid
+            && incoming().ratingCount == existing().ratingCount + 1
+            && incoming().ratingSum == existing().ratingSum + getAfter(/databases/$(database)/documents/ratings/$(incoming().lastRatingId)).data.score
+          )
+        );
+      allow delete: if false;
+
+      match /private/{docId} {
+        allow get: if isOwner(studentUid) && isValidId(studentUid) && docId == 'info';
+        allow list: if false;
+        allow create, update: if isOwner(studentUid)
+          && isValidId(studentUid)
+          && docId == 'info'
+          && isValidStudentPrivate(incoming(), studentUid);
+        allow delete: if false;
+      }
+    }
+
+    // Free Now queue (doc ID == student's UID)
+    match /freeNowQueue/{entryUid} {
+      allow get: if isVerifiedUser() && isValidId(entryUid);
+      allow list: if isVerifiedUser() && resource.data.active == true;
+      allow create: if isOwner(entryUid)
+        && isValidId(entryUid)
+        && isValidFreeNowEntry(incoming(), entryUid)
+        && incoming().active == true
+        && incoming().bundledPodId == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(entryUid)
+        && isValidFreeNowEntry(incoming(), entryUid)
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isOwner(entryUid)
+            && incoming().createdAt == request.time
+            && incoming().active == true
+            && incoming().bundledPodId == ''
+          )
+          || (
+            existing().active == true
+            && incoming().active == false
+            && incoming().createdAt == existing().createdAt
+            && incoming().diff(existing()).affectedKeys().hasOnly(['active', 'bundledPodId', 'updatedAt'])
+            && isValidId(incoming().bundledPodId)
+            && existsAfter(/databases/$(database)/documents/pods/$(incoming().bundledPodId))
+            && request.auth.uid in getAfter(/databases/$(database)/documents/pods/$(incoming().bundledPodId)).data.memberUids
+            && entryUid in getAfter(/databases/$(database)/documents/pods/$(incoming().bundledPodId)).data.memberUids
+          )
+        );
+      allow delete: if isOwner(entryUid) && isValidId(entryUid);
+    }
+
+    // Ride Pods
+    match /pods/{podId} {
+      allow get: if isVerifiedUser()
+        && isValidId(podId)
+        && (resource.data.status in ['OPEN', 'READY_TO_BOOK', 'BOOKED'] || request.auth.uid in resource.data.memberUids);
+      allow list: if isVerifiedUser()
+        && (resource.data.status in ['OPEN', 'READY_TO_BOOK', 'BOOKED'] || request.auth.uid in resource.data.memberUids);
+
+      allow create: if isVerifiedUser()
+        && isValidId(podId)
+        && isValidPod(incoming(), podId)
+        && incoming().hostUid == request.auth.uid
+        && request.auth.uid in incoming().memberUids
+        && incoming().status == 'OPEN'
+        && incoming().memberUids.size() >= 1
+        && incoming().memberUids.size() <= 2
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/pods/$(podId)/secrets/dispatch);
+
+      allow update: if isVerifiedUser()
+        && isValidId(podId)
+        && isValidPod(incoming(), podId)
+        && existing().status != 'COMPLETED'
+        && existing().status != 'CANCELLED'
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Join open seat
+          (
+            existing().status == 'OPEN'
+            && !(request.auth.uid in existing().memberUids)
+            && existing().memberUids.size() < existing().capacity
+            && incoming().memberUids.size() == existing().memberUids.size() + 1
+            && incoming().memberUids.hasAll(existing().memberUids)
+            && request.auth.uid in incoming().memberUids
+            && incoming().status in ['OPEN', 'READY_TO_BOOK']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'members', 'status', 'updatedAt'])
+          )
+          // Action 2: Leave pod
+          || (
+            request.auth.uid in existing().memberUids
+            && !(request.auth.uid in incoming().memberUids)
+            && incoming().memberUids.size() == existing().memberUids.size() - 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'members', 'hostUid', 'status', 'updatedAt'])
+          )
+          // Action 3: Host locks pod early
+          || (
+            request.auth.uid == existing().hostUid
+            && existing().status == 'OPEN'
+            && existing().memberUids.size() >= 2
+            && incoming().status == 'READY_TO_BOOK'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          // Action 4: Pod member publishes booking record
+          || (
+            request.auth.uid in existing().memberUids
+            && existing().status in ['OPEN', 'READY_TO_BOOK']
+            && existing().memberUids.size() >= 2
+            && incoming().status == 'BOOKED'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['estimatedFare', 'status', 'updatedAt'])
+          )
+          // Action 5: Host completes or cancels pod
+          || (
+            request.auth.uid == existing().hostUid
+            && (
+              (incoming().status == 'COMPLETED' && existing().memberUids.size() >= 2)
+              || incoming().status == 'CANCELLED'
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+
+      // Master Gate: member-only boarding secrets (PIN, plate, OTP, contacts, notes)
+      match /secrets/{docId} {
+        allow get: if isVerifiedUser()
+          && isValidId(podId)
+          && docId == 'dispatch'
+          && request.auth.uid in get(/databases/$(database)/documents/pods/$(podId)).data.memberUids;
+        allow list: if false;
+        allow create: if isVerifiedUser()
+          && isValidId(podId)
+          && docId == 'dispatch'
+          && isValidDispatchSecrets(incoming(), podId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/pods/$(podId))
+          && request.auth.uid in getAfter(/databases/$(database)/documents/pods/$(podId)).data.memberUids;
+        allow update: if isVerifiedUser()
+          && isValidId(podId)
+          && docId == 'dispatch'
+          && isValidDispatchSecrets(incoming(), podId)
+          && incoming().createdAt == existing().createdAt
+          && incoming().meetupPin == existing().meetupPin
+          && incoming().updatedAt == request.time
+          && (
+            request.auth.uid in get(/databases/$(database)/documents/pods/$(podId)).data.memberUids
+            || request.auth.uid in getAfter(/databases/$(database)/documents/pods/$(podId)).data.memberUids
+          )
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['memberContacts', 'updatedAt'])
+            || (existing().booking == null && incoming().booking != null && incoming().diff(existing()).affectedKeys().hasOnly(['booking', 'updatedAt']))
+            || incoming().diff(existing()).affectedKeys().hasOnly(['messages', 'updatedAt'])
+          );
+        allow delete: if false;
+      }
+    }
+
+    // Immutable post-ride ratings
+    match /ratings/{ratingId} {
+      allow get: if isVerifiedUser()
+        && isValidRatingId(ratingId)
+        && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow list: if isVerifiedUser()
+        && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow create: if isVerifiedUser()
+        && isValidRatingId(ratingId)
+        && ratingId == (incoming().podId + '_' + request.auth.uid + '_' + incoming().toUid)
+        && isValidPodRating(incoming(), ratingId)
+        && get(/databases/$(database)/documents/pods/$(incoming().podId)).data.status == 'COMPLETED'
+        && request.auth.uid in get(/databases/$(database)/documents/pods/$(incoming().podId)).data.memberUids
+        && incoming().toUid in get(/databases/$(database)/documents/pods/$(incoming().podId)).data.memberUids;
+      allow update, delete: if false;
+    }
+
+    // Aggregated non-PII student-verified route fares (updated atomically on pod booking)
+    match /routeFares/{routeId} {
+      allow get: if isVerifiedUser() && isValidId(routeId);
+      allow list: if isVerifiedUser();
+      allow create: if isVerifiedUser()
+        && isValidId(routeId)
+        && isValidRouteFare(incoming(), routeId)
+        && incoming().sampleCount == 1
+        && incoming().fareSum == incoming().lastFare
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/pods/$(incoming().lastPodId))
+        && request.auth.uid in get(/databases/$(database)/documents/pods/$(incoming().lastPodId)).data.memberUids
+        && get(/databases/$(database)/documents/pods/$(incoming().lastPodId)).data.status in ['OPEN', 'READY_TO_BOOK']
+        && getAfter(/databases/$(database)/documents/pods/$(incoming().lastPodId)).data.status == 'BOOKED'
+        && getAfter(/databases/$(database)/documents/pods/$(incoming().lastPodId)).data.estimatedFare == incoming().lastFare
+        && incoming().pickupPoint == get(/databases/$(database)/documents/pods/$(incoming().lastPodId)).data.pickupPoint
+        && incoming().dropPoint == get(/databases/$(database)/documents/pods/$(incoming().lastPodId)).data.dropPoint
+        && incoming().vehicleType == get(/databases/$(database)/documents/pods/$(incoming().lastPodId)).data.vehicleType;
+      allow update: if isVerifiedUser()
+        && isValidId(routeId)
+        && isValidRouteFare(incoming(), routeId)
+        && incoming().pickupPoint == existing().pickupPoint
+        && incoming().dropPoint == existing().dropPoint
+        && incoming().vehicleType == existing().vehicleType
+        && incoming().sampleCount == existing().sampleCount + 1
+        && incoming().fareSum == existing().fareSum + incoming().lastFare
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/pods/$(incoming().lastPodId))
+        && request.auth.uid in get(/databases/$(database)/documents/pods/$(incoming().lastPodId)).data.memberUids
+        && get(/databases/$(database)/documents/pods/$(incoming().lastPodId)).data.status in ['OPEN', 'READY_TO_BOOK']
+        && getAfter(/databases/$(database)/documents/pods/$(incoming().lastPodId)).data.status == 'BOOKED'
+        && getAfter(/databases/$(database)/documents/pods/$(incoming().lastPodId)).data.estimatedFare == incoming().lastFare
+        && incoming().pickupPoint == get(/databases/$(database)/documents/pods/$(incoming().lastPodId)).data.pickupPoint
+        && incoming().dropPoint == get(/databases/$(database)/documents/pods/$(incoming().lastPodId)).data.dropPoint
+        && incoming().vehicleType == get(/databases/$(database)/documents/pods/$(incoming().lastPodId)).data.vehicleType;
+      allow delete: if false;
+    }
+  }
+}

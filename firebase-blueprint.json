@@ -1,0 +1,448 @@
+{
+  "entities": {
+    "StudentPublic": {
+      "title": "StudentPublic",
+      "description": "Non-PII public rider identity and trust rating summary for a verified student.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "rollNo": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9\\-_/]{3,24}$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "ratingSum": {
+          "type": "integer"
+        },
+        "ratingCount": {
+          "type": "integer"
+        },
+        "lastRatingId": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "rollNo",
+        "displayName",
+        "ratingSum",
+        "ratingCount",
+        "lastRatingId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StudentPrivate": {
+      "title": "StudentPrivate",
+      "description": "Owner-only PII record containing verified college email and optional contact number.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 120
+        },
+        "contact": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "contact", "updatedAt"]
+    },
+    "FreeNowEntry": {
+      "title": "FreeNowEntry",
+      "description": "Real-time Free Now availability broadcast entry with a 30-minute window.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "rollNo": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9\\-_/]{3,24}$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "direction": {
+          "type": "string",
+          "enum": ["CAMPUS_TO_HOSTEL", "HOSTEL_TO_CAMPUS"]
+        },
+        "pickupPoint": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "dropPoint": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "vehiclePref": {
+          "type": "string",
+          "enum": ["RAPIDO_AUTO", "MINI_CAB", "ANY"]
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "ratingAverage": {
+          "type": "number"
+        },
+        "ratingCount": {
+          "type": "integer"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "bundledPodId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expiresAt": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "uid",
+        "rollNo",
+        "displayName",
+        "direction",
+        "pickupPoint",
+        "dropPoint",
+        "vehiclePref",
+        "note",
+        "ratingAverage",
+        "ratingCount",
+        "active",
+        "bundledPodId",
+        "createdAt",
+        "updatedAt",
+        "expiresAt"
+      ]
+    },
+    "RidePod": {
+      "title": "RidePod",
+      "description": "Shared 3-seat Rapido Auto or 4-seat Mini Cab rideshare pod.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "code": {
+          "type": "string",
+          "maxLength": 16,
+          "pattern": "^POD-[A-Z0-9]{4}$"
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["NOW", "SLOT"]
+        },
+        "direction": {
+          "type": "string",
+          "enum": ["CAMPUS_TO_HOSTEL", "HOSTEL_TO_CAMPUS"]
+        },
+        "pickupPoint": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "dropPoint": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "vehicleType": {
+          "type": "string",
+          "enum": ["RAPIDO_AUTO", "MINI_CAB"]
+        },
+        "capacity": {
+          "type": "integer"
+        },
+        "slotDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "slotTime": {
+          "type": "string",
+          "maxLength": 5,
+          "pattern": "^\\d{2}:\\d{2}$"
+        },
+        "slotTimestamp": {
+          "type": "integer"
+        },
+        "estimatedFare": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["OPEN", "READY_TO_BOOK", "BOOKED", "COMPLETED", "CANCELLED"]
+        },
+        "hostUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberUids": {
+          "type": "array"
+        },
+        "members": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "code",
+        "mode",
+        "direction",
+        "pickupPoint",
+        "dropPoint",
+        "vehicleType",
+        "capacity",
+        "slotDate",
+        "slotTime",
+        "slotTimestamp",
+        "estimatedFare",
+        "status",
+        "hostUid",
+        "memberUids",
+        "members",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PodDispatchSecrets": {
+      "title": "PodDispatchSecrets",
+      "description": "Member-only boarding secrets including 4-digit gate PIN, booking OTP/plate, member contacts, and coordination notes.",
+      "type": "object",
+      "properties": {
+        "podId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "meetupPin": {
+          "type": "string",
+          "maxLength": 4,
+          "pattern": "^\\d{4}$"
+        },
+        "booking": {
+          "type": "object"
+        },
+        "memberContacts": {
+          "type": "object"
+        },
+        "messages": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["podId", "meetupPin", "memberContacts", "messages", "createdAt", "updatedAt"]
+    },
+    "PodRating": {
+      "title": "PodRating",
+      "description": "Immutable post-ride rating submitted by one pod member for a co-rider.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 256,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "podId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromRollNo": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9\\-_/]{3,24}$"
+        },
+        "toUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "toRollNo": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9\\-_/]{3,24}$"
+        },
+        "score": {
+          "type": "integer"
+        },
+        "comment": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "podId",
+        "fromUid",
+        "fromRollNo",
+        "toUid",
+        "toRollNo",
+        "score",
+        "comment",
+        "createdAt"
+      ]
+    },
+    "RouteFareSummary": {
+      "title": "RouteFareSummary",
+      "description": "Non-PII aggregated student-verified fare statistics for a campus route and vehicle type.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "pickupPoint": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "dropPoint": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "vehicleType": {
+          "type": "string",
+          "enum": ["RAPIDO_AUTO", "MINI_CAB"]
+        },
+        "lastFare": {
+          "type": "integer"
+        },
+        "fareSum": {
+          "type": "integer"
+        },
+        "sampleCount": {
+          "type": "integer"
+        },
+        "lastPodId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lastProvider": {
+          "type": "string",
+          "enum": ["Rapido Auto", "Rapido Cab", "Uber / Ola Cab"]
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "pickupPoint",
+        "dropPoint",
+        "vehicleType",
+        "lastFare",
+        "fareSum",
+        "sampleCount",
+        "lastPodId",
+        "lastProvider",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/students/{studentUid}": {
+      "schema": { "$ref": "#/entities/StudentPublic" },
+      "description": "Public campus roll number, initials, and aggregate trust rating summary."
+    },
+    "/students/{studentUid}/private/{docId}": {
+      "schema": { "$ref": "#/entities/StudentPrivate" },
+      "description": "Owner-only PII document storing verified email and optional contact number."
+    },
+    "/freeNowQueue/{entryUid}": {
+      "schema": { "$ref": "#/entities/FreeNowEntry" },
+      "description": "Active Free Now student queue entries for immediate matching."
+    },
+    "/pods/{podId}": {
+      "schema": { "$ref": "#/entities/RidePod" },
+      "description": "Ride pod dispatch cards, seat counts, and status."
+    },
+    "/pods/{podId}/secrets/{docId}": {
+      "schema": { "$ref": "#/entities/PodDispatchSecrets" },
+      "description": "Private pod boarding PIN, vehicle plate/OTP, member contacts, and gate notes."
+    },
+    "/ratings/{ratingId}": {
+      "schema": { "$ref": "#/entities/PodRating" },
+      "description": "Immutable post-ride co-rider ratings."
+    },
+    "/routeFares/{routeId}": {
+      "schema": { "$ref": "#/entities/RouteFareSummary" },
+      "description": "Aggregated non-PII student-verified fares per pickup, drop, and vehicle type."
+    }
+  }
+}

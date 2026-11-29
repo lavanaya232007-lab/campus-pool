@@ -1,0 +1,6 @@
+{
+  "name": "CampusPool",
+  "description": "High-contrast minimalist real-time ridesharing dispatch for college students coordinating 3-4 person Rapido Auto and cab pods between campus and hostel.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
