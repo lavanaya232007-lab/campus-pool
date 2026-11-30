@@ -377,6 +377,77 @@ async function startServer(): Promise<void> {
     res.status(result.status).json(result.body);
   });
 
+  const githubStarsCache = new Map<string, { stars: number; cachedAt: number }>();
+  const GITHUB_STARS_TTL_MS = 10 * 60 * 1000;
+  const REPO_SLUG_REGEX = /^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/;
+
+  app.get('/api/github-stars', async (req, res) => {
+    const rawRepo = String(
+      req.query.repo || process.env.VITE_GITHUB_REPO || process.env.GITHUB_REPO || ''
+    )
+      .trim()
+      .replace(/^https?:\/\/github\.com\//i, '')
+      .replace(/\.git$/i, '')
+      .replace(/\/+$/, '');
+
+    if (!REPO_SLUG_REGEX.test(rawRepo)) {
+      res.status(200).json({ ok: false, configured: false, repo: null, stars: null });
+      return;
+    }
+
+    const now = Date.now();
+    const cached = githubStarsCache.get(rawRepo);
+    if (cached && now - cached.cachedAt < GITHUB_STARS_TTL_MS) {
+      res.status(200).json({
+        ok: true,
+        configured: true,
+        repo: rawRepo,
+        stars: cached.stars,
+        url: `https://github.com/${rawRepo}`,
+      });
+      return;
+    }
+
+    try {
+      const ghRes = await fetch(`https://api.github.com/repos/${rawRepo}`, {
+        headers: {
+          Accept: 'application/vnd.github+json',
+          'User-Agent': 'CampusPool-App',
+        },
+      });
+      if (!ghRes.ok) {
+        res.status(200).json({
+          ok: false,
+          configured: true,
+          repo: rawRepo,
+          stars: null,
+          url: `https://github.com/${rawRepo}`,
+        });
+        return;
+      }
+      const data = (await ghRes.json()) as { stargazers_count?: unknown };
+      const stars = typeof data.stargazers_count === 'number' ? data.stargazers_count : null;
+      if (stars !== null) {
+        githubStarsCache.set(rawRepo, { stars, cachedAt: now });
+      }
+      res.status(200).json({
+        ok: stars !== null,
+        configured: true,
+        repo: rawRepo,
+        stars,
+        url: `https://github.com/${rawRepo}`,
+      });
+    } catch {
+      res.status(200).json({
+        ok: false,
+        configured: true,
+        repo: rawRepo,
+        stars: null,
+        url: `https://github.com/${rawRepo}`,
+      });
+    }
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true },

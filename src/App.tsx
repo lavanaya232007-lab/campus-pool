@@ -4,6 +4,7 @@ import { ActivePodView } from './components/ActivePodView.tsx';
 import { AuthModal } from './components/AuthModal.tsx';
 import { DispatchPanel } from './components/DispatchPanel.tsx';
 import { FareMatrixView } from './components/FareMatrixView.tsx';
+import { GitHubStarsBadge } from './components/GitHubStarsBadge.tsx';
 import { GlassSurface } from './components/GlassSurface.tsx';
 import { LiveBoardView } from './components/LiveBoardView.tsx';
 import { LiveTimeCorner } from './components/LiveTimeCorner.tsx';
@@ -254,8 +255,9 @@ export default function App() {
                 })}
               </nav>
 
-              {/* Zone 3: 1 Primary Action */}
-              <div className="shrink-0">
+              {/* Zone 3: GitHub Stars + Primary Action */}
+              <div className="flex items-center gap-2.5 shrink-0">
+                <GitHubStarsBadge />
                 <button
                   type="button"
                   onClick={handleHeaderPrimaryAction}
