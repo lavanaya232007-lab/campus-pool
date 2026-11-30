@@ -107,7 +107,7 @@ h4,
 
 .gold-nav-link {
   position: relative;
-  font-family: var(--font-body);
+  font-family: var(--font-display);
   transition: color 0.28s var(--ease-snap);
 }
 

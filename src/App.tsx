@@ -203,20 +203,25 @@ export default function App() {
             contentClassName="block p-0"
           >
             <div className="mx-auto flex max-w-[1360px] items-center justify-between gap-8 px-4 py-3.5 sm:px-8">
-              {/* Zone 1: Wordmark + Synced Live Time */}
-              <div className="flex flex-col items-start shrink-0">
+              {/* Zone 1: Wordmark Logo + Synced Live Time */}
+              <div className="flex flex-col items-start gap-0.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => setActiveTab('LIVE_BOARD')}
-                  className="font-display text-lg font-bold tracking-[-0.04em] leading-none text-[#141413] whitespace-nowrap shrink-0"
+                  aria-label="CampusPool Live Board"
+                  className="relative block h-10 w-[104px] overflow-hidden shrink-0 rounded-[4px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EA580C]"
                 >
-                  CAMPUSPOOL
+                  <img
+                    src="/assets/aistudio/Black_and_White_Bold_Typographic_Music_Studio_Logo_3661d3d3.png"
+                    alt="CampusPool"
+                    className="pointer-events-none absolute top-1/2 left-1/2 h-[156px] w-[156px] max-w-none -translate-x-1/2 -translate-y-1/2 object-contain mix-blend-multiply select-none"
+                  />
                 </button>
                 <LiveTimeCorner nowMs={syncedNowMs} synced={timeSynced} />
               </div>
 
               {/* Zone 2: 4 Single-line Navigation Links */}
-              <nav className="hidden md:flex items-center gap-8 text-xs font-semibold">
+              <nav className="hidden md:flex items-center gap-7 lg:gap-9 text-[15px] font-bold tracking-[-0.015em]">
                 {(
                   [
                     { id: 'LIVE_BOARD', label: 'Live Board' },
@@ -239,7 +244,7 @@ export default function App() {
                       type="button"
                       onClick={() => setActiveTab(item.id)}
                       className={`gold-nav-link relative py-2 whitespace-nowrap shrink-0 ${
-                        isActive ? 'text-[#141413]' : 'text-[#57534E] hover:text-[#141413]'
+                        isActive ? 'text-[#141413]' : 'text-[#3F3B37] hover:text-[#141413]'
                       }`}
                     >
                       {item.label}
@@ -247,7 +252,7 @@ export default function App() {
                         <motion.span
                           layoutId="nav-underline"
                           transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
-                          className="absolute right-0 bottom-0 left-0 h-0.5 bg-[#EA580C]"
+                          className="absolute right-0 bottom-0 left-0 h-[2.5px] bg-[#EA580C]"
                         />
                       )}
                     </button>
@@ -273,7 +278,7 @@ export default function App() {
             </div>
 
             {/* Mobile Compact Nav */}
-            <nav className="flex md:hidden items-center gap-5 overflow-x-auto border-t border-[rgba(20,20,19,0.08)] px-4 py-2.5 text-xs font-semibold">
+            <nav className="flex md:hidden items-center gap-5 overflow-x-auto border-t border-[rgba(20,20,19,0.08)] px-4 py-2.5 font-display text-sm font-bold tracking-[-0.01em]">
               {(
                 [
                   { id: 'LIVE_BOARD', label: 'Live Board' },
@@ -288,8 +293,8 @@ export default function App() {
                   onClick={() => setActiveTab(item.id)}
                   className={`py-1 transition-colors whitespace-nowrap shrink-0 ${
                     activeTab === item.id
-                      ? 'text-[#EA580C] underline underline-offset-4'
-                      : 'text-[#57534E]'
+                      ? 'text-[#EA580C] underline decoration-2 underline-offset-4'
+                      : 'text-[#3F3B37]'
                   }`}
                 >
                   {item.label}
