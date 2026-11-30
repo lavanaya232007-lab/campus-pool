@@ -209,12 +209,12 @@ export default function App() {
                   type="button"
                   onClick={() => setActiveTab('LIVE_BOARD')}
                   aria-label="CampusPool Live Board"
-                  className="relative block h-10 w-[104px] overflow-hidden shrink-0 rounded-[4px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EA580C]"
+                  className="relative block h-11 w-[116px] overflow-hidden shrink-0 rounded-[6px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EA580C]"
                 >
                   <img
                     src="/assets/aistudio/Black_and_White_Bold_Typographic_Music_Studio_Logo_3661d3d3.png"
                     alt="CampusPool"
-                    className="pointer-events-none absolute top-1/2 left-1/2 h-[156px] w-[156px] max-w-none -translate-x-1/2 -translate-y-1/2 object-contain mix-blend-multiply select-none"
+                    className="pointer-events-none absolute top-1/2 left-1/2 h-[148px] w-[148px] max-w-none -translate-x-1/2 -translate-y-1/2 object-contain mix-blend-multiply select-none"
                   />
                 </button>
                 <LiveTimeCorner nowMs={syncedNowMs} synced={timeSynced} />
